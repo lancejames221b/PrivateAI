@@ -1,0 +1,288 @@
+# PrivateAI Configuration
+# Version: 1.0
+#
+# This is the main configuration file for PrivateAI.
+# Copy this to ~/.privateai/config/privateai.yaml and customize as needed.
+
+version: "1.0"
+
+# ============================================================================
+# Credential Vault Settings
+# ============================================================================
+vault:
+  # Enable/disable the credential vault
+  enabled: true
+
+  # Path to the vault database (default: ~/.privateai/vault.db)
+  # storage_path: "${HOME}/.privateai/vault.db"
+
+  # Encryption algorithm (aes-256-gcm recommended)
+  encryption: "aes-256-gcm"
+
+  # Key derivation function (argon2id or pbkdf2)
+  key_derivation: "pbkdf2"
+
+  # Auto-lock timeout in seconds (0 to disable)
+  auto_lock_timeout: 300
+
+# ============================================================================
+# Policy Engine Settings
+# ============================================================================
+policies:
+  # Default mode for environments without explicit configuration
+  default_mode: "read_write"
+
+  # Environment-specific policies
+  environments:
+    # PRODUCTION: Read-only by default for maximum safety
+    production:
+      mode: "read_only"
+
+      # Operations allowed in read-only mode
+      allowed_operations:
+        - "SELECT"
+        - "SHOW"
+        - "DESCRIBE"
+        - "EXPLAIN"
+        - "GET"
+        - "HEAD"
+        - "OPTIONS"
+        - "ls"
+        - "cat"
+        - "grep"
+        - "find"
+
+      # Operations always blocked regardless of mode
+      blocked_operations:
+        - "DROP"
+        - "TRUNCATE"
+        - "DELETE"
+        - "INSERT"
+        - "UPDATE"
+        - "ALTER"
+        - "CREATE"
+        - "POST"
+        - "PUT"
+        - "PATCH"
+        - "rm"
+        - "rmdir"
+        - "mv"
+
+      # Send alerts on policy violations
+      alert_on_violation: true
+
+      # Block operations that violate policy (vs just logging)
+      block_on_violation: true
+
+      # Require explicit approval for write operations
+      require_approval: false
+
+    # STAGING: Read-write with alerts
+    staging:
+      mode: "read_write"
+      alert_on_violation: true
+      block_on_violation: false
+
+    # DEVELOPMENT: Unrestricted
+    development:
+      mode: "read_write"
+      alert_on_violation: false
+      block_on_violation: false
+
+    # TEST: Unrestricted
+    test:
+      mode: "read_write"
+      alert_on_violation: false
+      block_on_violation: false
+
+# ============================================================================
+# PII/Secret Protection Settings
+# ============================================================================
+protection:
+  # Enable/disable PII/secret detection
+  enabled: true
+
+  # Detection layers
+  detection:
+    # Pattern-based detection (regex)
+    patterns:
+      enabled: true
+
+    # Entropy-based detection (high-entropy strings)
+    entropy:
+      enabled: true
+      threshold: 4.5  # Shannon entropy threshold
+
+    # ML-based detection (transformers)
+    ml:
+      enabled: true
+      model: "dslim/bert-base-NER"
+
+    # Microsoft Presidio integration
+    presidio:
+      enabled: true
+      confidence_threshold: 0.7
+
+  # What types of data to detect
+  detect:
+    - credentials
+    - api_keys
+    - connection_strings
+    - ssh_keys
+    - certificates
+    - internal_ips
+    - internal_domains
+    # Optional PII types (enable pii_gatekeeping to use)
+    - email
+    - phone
+    - ssn
+    - credit_card
+    - address
+
+  # ============================================================================
+  # PII Gatekeeping (Secondary Feature)
+  # ============================================================================
+  # Enable this to alert/block when PII is sent to non-read-only LLMs
+  pii_gatekeeping:
+    # Master switch for PII gatekeeping
+    enabled: false
+
+    # Alert when PII is detected in LLM requests
+    alert_on_detection: true
+
+    # Block requests containing PII (vs just alerting)
+    block_on_detection: false
+
+    # Sensitivity level: low, medium, high
+    # - low: Only highly confident detections
+    # - medium: Balanced detection
+    # - high: Aggressive detection (may have false positives)
+    sensitivity: "medium"
+
+    # PII types to gatekeep (when enabled)
+    types:
+      - email
+      - phone
+      - ssn
+      - credit_card
+      - address
+      - name
+
+  # Cloud LLM providers to protect against
+  protected_destinations:
+    - "api.openai.com"
+    - "api.anthropic.com"
+    - "api.github.com"
+    - "copilot-proxy.githubusercontent.com"
+    - "api.cursor.sh"
+    - "api.codeium.com"
+    - "api.sourcegraph.com"
+    - "codewhisperer.amazonaws.com"
+    - "api.tabnine.com"
+    - "api.jetbrains.com"
+
+# ============================================================================
+# Audit & Logging Settings
+# ============================================================================
+audit:
+  # Enable/disable audit logging
+  enabled: true
+
+  # Storage backend: sqlite, postgres, elasticsearch
+  storage: "sqlite"
+
+  # Path for SQLite storage (if using sqlite)
+  # storage_path: "${HOME}/.privateai/audit.db"
+
+  # Days to retain audit logs (0 for unlimited)
+  retention_days: 90
+
+  # Events to log
+  events:
+    - credential_access
+    - credential_add
+    - credential_delete
+    - credential_rotate
+    - policy_violation
+    - policy_change
+    - read_only_violation
+    - pii_detected
+    - secret_detected
+    - data_redacted
+    - agent_operation
+    - agent_request
+
+# ============================================================================
+# Alert Settings
+# ============================================================================
+alerts:
+  # Enable/disable alerting
+  enabled: true
+
+  # Alert channels
+  channels:
+    # Slack notifications
+    slack:
+      enabled: false
+      # Set via environment: PRIVATEAI_SLACK_WEBHOOK
+      webhook_url: "${PRIVATEAI_SLACK_WEBHOOK}"
+      min_severity: "warning"
+
+    # Email notifications
+    email:
+      enabled: false
+      smtp_server: "smtp.example.com"
+      smtp_port: 587
+      smtp_user: "${SMTP_USER}"
+      smtp_password: "${SMTP_PASSWORD}"
+      from_address: "privateai@example.com"
+      recipients:
+        - "security@example.com"
+      min_severity: "error"
+
+    # Generic webhook
+    webhook:
+      enabled: false
+      url: "${PRIVATEAI_ALERT_WEBHOOK}"
+      api_key: "${PRIVATEAI_ALERT_WEBHOOK_KEY}"
+      min_severity: "warning"
+
+    # PagerDuty (for critical alerts)
+    pagerduty:
+      enabled: false
+      # Set via environment: PRIVATEAI_PAGERDUTY_KEY
+      api_key: "${PRIVATEAI_PAGERDUTY_KEY}"
+      min_severity: "error"
+
+# ============================================================================
+# Proxy Settings
+# ============================================================================
+proxy:
+  # Proxy port
+  port: 8080
+
+  # Proxy mode: standalone, mitm
+  mode: "mitm"
+
+  # SSL/TLS settings
+  ssl:
+    enabled: true
+    # Certificate paths (auto-generated if not specified)
+    # cert_file: "/path/to/cert.pem"
+    # key_file: "/path/to/key.pem"
+
+  # Request timeout in seconds
+  timeout: 30
+
+# ============================================================================
+# Logging Settings
+# ============================================================================
+logging:
+  # Log level: debug, info, warning, error, critical
+  level: "info"
+
+  # Log format: json, console
+  format: "console"
+
+  # Log file path (optional)
+  # file: "/var/log/privateai/privateai.log"
